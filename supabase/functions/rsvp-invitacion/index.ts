@@ -88,10 +88,10 @@ function getServiceClient() {
   }
 }
 
-async function sendEmailJsTemplate({ to, templateParams }) {
+async function sendEmailJsTemplate({ to, templateParams, isConfirmed }) {
   const serviceId = Deno.env.get('EMAILJS_SERVICE_ID')
   const publicKey = Deno.env.get('EMAILJS_PUBLIC_KEY')
-  const templateId = Deno.env.get('EMAILJS_GUEST_TEMPLATE_ID')
+  const templateId = getEmailJsTemplateId(isConfirmed)
   const allowedOrigin = Deno.env.get('ALLOWED_ORIGINS')?.split(',')[0]?.trim()
 
   if (!serviceId || !publicKey || !templateId) {
@@ -120,6 +120,7 @@ async function sendEmailJsTemplate({ to, templateParams }) {
 function makeTemplateParams(invitation, email, phone, photoUploadUrl) {
   const companions = invitation.acompanantes ?? []
   const isConfirmed = invitation.estado_rsvp === 'confirmado'
+  const safePhotoUrl = isConfirmed && photoUploadUrl ? photoUploadUrl : ''
 
   const statusMessage = isConfirmed
     ? '¡Gracias por confirmar! Tu asistencia quedó registrada y nos alegra mucho que nos acompañes.'
@@ -132,10 +133,11 @@ function makeTemplateParams(invitation, email, phone, photoUploadUrl) {
   return {
     name: invitation.nombre_mostrar,
     guest_name: invitation.nombre_mostrar,
+    rsvp_status: isConfirmed ? 'confirmado' : 'no_asiste',
     message: `${statusMessage} ${companionNote}`.trim(),
-    qr_code_url: isConfirmed ? buildQrImageUrl(photoUploadUrl) : '',
-    invite_url: isConfirmed ? photoUploadUrl : '',
-    qr_token: isConfirmed
+    qr_code_url: safePhotoUrl ? buildQrImageUrl(safePhotoUrl) : '',
+    invite_url: safePhotoUrl,
+    qr_token: safePhotoUrl
       ? 'Puedes compartir tus recuerdos del evento escaneando el siguiente QR o ingresando al enlace'
       : '',
     guest_email: email,
@@ -144,11 +146,24 @@ function makeTemplateParams(invitation, email, phone, photoUploadUrl) {
   }
 }
 
+function getEmailJsTemplateId(isConfirmed) {
+  const confirmedTemplateId = Deno.env.get('EMAILJS_GUEST_TEMPLATE_ID')
+  const declinedTemplateId = Deno.env.get('EMAILJS_DECLINED_TEMPLATE_ID')
+
+  if (isConfirmed) {
+    return confirmedTemplateId
+  }
+
+  // Usa la plantilla de declinados si está configurada; si no, cae en la principal
+  return declinedTemplateId || confirmedTemplateId
+}
+
 async function sendRsvpEmails({ invitation, email, phone, photoUploadUrl }) {
   const organizerEmail = normalizeText(Deno.env.get('ORGANIZER_EMAIL'), 254)?.toLowerCase()
+  const isConfirmed = invitation.estado_rsvp === 'confirmado'
   const templateParams = makeTemplateParams(invitation, email, phone, photoUploadUrl)
 
-  await sendEmailJsTemplate({ to: email, templateParams })
+  await sendEmailJsTemplate({ to: email, templateParams, isConfirmed })
 
   if (!organizerEmail || organizerEmail === email) {
     return { emailSent: true, organizerCopySent: Boolean(organizerEmail) }
@@ -156,7 +171,7 @@ async function sendRsvpEmails({ invitation, email, phone, photoUploadUrl }) {
 
   await new Promise((resolve) => setTimeout(resolve, 1_100))
   try {
-    await sendEmailJsTemplate({ to: organizerEmail, templateParams })
+    await sendEmailJsTemplate({ to: organizerEmail, templateParams, isConfirmed })
     return { emailSent: true, organizerCopySent: true }
   } catch (error) {
     console.error('Organizer email delivery failed:', error instanceof Error ? error.message : 'unknown')
@@ -293,14 +308,15 @@ Deno.serve(async (request) => {
   }
 
   const photoUploadUrl = getSharedPhotoUrl()
+  const isConfirmed = savedInvitation.estado_rsvp === 'confirmado'
   let deliveryResult = { emailSent: false, organizerCopySent: false }
-  if (photoUploadUrl) {
+  if (photoUploadUrl || !isConfirmed) {
     try {
       deliveryResult = await sendRsvpEmails({
         invitation: savedInvitation,
         email,
         phone,
-        photoUploadUrl,
+        photoUploadUrl: isConfirmed ? photoUploadUrl : '',
       })
     } catch (deliveryError) {
       console.error('RSVP email delivery failed:', deliveryError instanceof Error ? deliveryError.message : 'unknown')
