@@ -134,7 +134,8 @@ function makeTemplateParams(invitation, email, phone, photoUploadUrl) {
     name: invitation.nombre_mostrar,
     guest_name: invitation.nombre_mostrar,
     rsvp_status: isConfirmed ? 'confirmado' : 'no_asiste',
-    message: `${statusMessage} ${companionNote}`.trim(),
+    message: `${statusMessage}`.trim(),
+    companionNote: companionNote,
     qr_code_url: safePhotoUrl ? buildQrImageUrl(safePhotoUrl) : '',
     invite_url: safePhotoUrl,
     qr_token: safePhotoUrl
