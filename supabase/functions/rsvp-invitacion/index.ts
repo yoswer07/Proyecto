@@ -160,24 +160,13 @@ function getEmailJsTemplateId(isConfirmed) {
 }
 
 async function sendRsvpEmails({ invitation, email, phone, photoUploadUrl }) {
-  const organizerEmail = normalizeText(Deno.env.get('ORGANIZER_EMAIL'), 254)?.toLowerCase()
+  const guestEmail = normalizeText(email, 254)?.toLowerCase()
   const isConfirmed = invitation.estado_rsvp === 'confirmado'
-  const templateParams = makeTemplateParams(invitation, email, phone, photoUploadUrl)
+  const templateParams = makeTemplateParams(invitation, guestEmail, phone, photoUploadUrl)
 
-  await sendEmailJsTemplate({ to: email, templateParams, isConfirmed })
+  await sendEmailJsTemplate({ to: guestEmail, templateParams, isConfirmed })
 
-  if (!organizerEmail || organizerEmail === email) {
-    return { emailSent: true, organizerCopySent: Boolean(organizerEmail) }
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 1_100))
-  try {
-    await sendEmailJsTemplate({ to: organizerEmail, templateParams, isConfirmed })
-    return { emailSent: true, organizerCopySent: true }
-  } catch (error) {
-    console.error('Organizer email delivery failed:', error instanceof Error ? error.message : 'unknown')
-    return { emailSent: true, organizerCopySent: false }
-  }
+  return { emailSent: true, organizerCopySent: false }
 }
 
 Deno.serve(async (request) => {
