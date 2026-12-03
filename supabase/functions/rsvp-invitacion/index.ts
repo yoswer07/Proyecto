@@ -9,7 +9,7 @@ const allowedOrigins = new Set(
 )
 const tokenPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const phonePattern = /^\+[1-9]\d{7,14}$/
+const phoneCharactersPattern = /^\+?[\d\s().-]+$/
 
 function isAllowedOrigin(origin) {
   try {
@@ -41,6 +41,16 @@ function normalizeText(value, maxLength) {
   if (typeof value !== 'string') return null
   const normalized = value.trim()
   return normalized.length > 0 && normalized.length <= maxLength ? normalized : null
+}
+
+function normalizePhone(value) {
+  const phone = normalizeText(value, 32)
+  if (!phone || !phoneCharactersPattern.test(phone)) return null
+
+  const digitCount = phone.replace(/\D/g, '').length
+  if (digitCount < 7 || digitCount > 20) return null
+
+  return phone.replace(/[\s().-]/g, '')
 }
 
 function getSharedPhotoUrl() {
@@ -253,15 +263,15 @@ Deno.serve(async (request) => {
   }
 
   const email = normalizeText(payload.email, 254)?.toLowerCase()
-  const phone = normalizeText(payload.telefono, 32)?.replace(/[\s().-]/g, '')
+  const phone = normalizePhone(payload.telefono)
   const rsvpStatus = payload.estado_rsvp
 
   if (!email || !emailPattern.test(email)) {
     return jsonResponse({ error: 'Revisa el correo electrónico.' }, 400, origin)
   }
 
-  if (!phone || !phonePattern.test(phone)) {
-    return jsonResponse({ error: 'El teléfono debe incluir el código de país.' }, 400, origin)
+  if (!phone) {
+    return jsonResponse({ error: 'Revisa el teléfono. Puedes escribirlo con o sin código de país.' }, 400, origin)
   }
 
   if (!['confirmado', 'no_asiste'].includes(rsvpStatus)) {

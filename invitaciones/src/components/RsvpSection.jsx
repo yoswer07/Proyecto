@@ -194,14 +194,15 @@ function RsvpSection() {
                     />
                   </label>
                   <label className="rsvp-field" htmlFor="guest-phone">
-                    <span>Teléfono con código de país</span>
+                    <span>Teléfono</span>
                     <input
                       autoComplete="tel"
                       disabled={isSubmitting}
                       id="guest-phone"
+                      maxLength={32}
                       name="phone"
                       onChange={updateField}
-                      placeholder="+58 412 123 4567"
+                      placeholder="Ej. 0412 123 4567 o +58 412 123 4567"
                       required
                       type="tel"
                       value={form.phone}
